@@ -1,0 +1,168 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Buggy Chess</title>
+  <style>
+    body { font-family: sans-serif; display: grid; place-items: center; }
+    #board { display: grid; grid-template-columns: repeat(8, 60px); }
+    .sq {
+      width: 60px; height: 60px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 36px; cursor: pointer;
+    }
+    .light { background: #eee; }
+    .dark { background: #769656; }
+    .selected { outline: 4px solid gold; }
+  </style>
+</head>
+<body>
+  <h2>Buggy Chess</h2>
+  <p id="turn">White to move</p>
+  <div id="board"></div>
+
+<script>
+const pieces = {
+  wK:"♔", wQ:"♕", wR:"♖", wB:"♗", wN:"♘", wP:"♙",
+  bK:"♚", bQ:"♛", bR:"♜", bB:"♝", bN:"♞", bP:"♟"
+};
+
+let board = [
+  ["bR","bN","bB","bQ","bK","bB","bN","bR"],
+  ["bP","bP","bP","bP","bP","bP","bP","bP"],
+  [null,null,null,null,null,null,null,null],
+  [null,null,null,null,null,null,null,null],
+  [null,null,null,null,null,null,null,null],
+  [null,null,null,null,null,null,null,null],
+  ["wP","wP","wP","wP","wP","wP","wP","wP"],
+  ["wR","wN","wB","wQ","wK","wB","wN","wR"]
+];
+
+let selected = null;
+let turn = "w";
+
+function render() {
+  const el = document.getElementById("board");
+  el.innerHTML = "";
+
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const sq = document.createElement("div");
+      sq.className = `sq ${(r + c) % 2 ? "dark" : "light"}`;
+      if (selected && selected.r === r && selected.c === c) {
+        sq.classList.add("selected");
+      }
+
+      sq.textContent = board[r][c] ? pieces[board[r][c]] : "";
+      sq.onclick = () => clickSquare(r, c);
+      el.appendChild(sq);
+    }
+  }
+
+  document.getElementById("turn").textContent =
+    turn === "w" ? "White to move" : "Black to move";
+}
+
+function clickSquare(r, c) {
+  const piece = board[r][c];
+
+  if (!selected) {
+    if (piece && piece[0] === turn) selected = { r, c };
+  } else {
+    const from = selected;
+    const moving = board[from.r][from.c];
+
+    if (isValidMove(from.r, from.c, r, c, moving)) {
+      board[r][c] = moving;
+      board[from.r][from.c] = null;
+      turn = turn === "w" ? "b" : "w";
+    }
+
+    selected = null;
+  }
+
+  render();
+}
+
+function isValidMove(fr, fc, tr, tc, piece) {
+  if (!piece) return false;
+  if (fr === tr && fc === tc) return false;
+
+  const target = board[tr][tc];
+
+  if (target && target[0] === piece[0]) return false;
+
+  const type = piece[1];
+  const color = piece[0];
+
+  const dr = tr - fr;
+  const dc = tc - fc;
+  const absR = Math.abs(dr);
+  const absC = Math.abs(dc);
+
+  if (type === "P") {
+    const dir = color === "w" ? -1 : 1;
+    const startRow = color === "w" ? 6 : 1;
+
+    if (dc === 0 && dr === dir && !target) return true;
+
+    // BUG 1: pawn can jump two squares even if a piece blocks the path
+    if (dc === 0 && fr === startRow && dr === 2 * dir && !target) return true;
+
+    // BUG 2: pawn can capture forward diagonally even if target is empty
+    if (absC === 1 && dr === dir) return true;
+
+    return false;
+  }
+
+  if (type === "R") {
+    if (fr !== tr && fc !== tc) return false;
+    return pathClear(fr, fc, tr, tc);
+  }
+
+  if (type === "B") {
+    if (absR !== absC) return false;
+
+    // BUG 3: bishops ignore blocking pieces
+    return true;
+  }
+
+  if (type === "Q") {
+    if (fr === tr || fc === tc || absR === absC) {
+      return pathClear(fr, fc, tr, tc);
+    }
+    return false;
+  }
+
+  if (type === "N") {
+    return (absR === 2 && absC === 1) || (absR === 1 && absC === 2);
+  }
+
+  if (type === "K") {
+    // BUG 4: king can move two squares like fake castling, anywhere
+    return absR <= 2 && absC <= 2;
+  }
+
+  return false;
+}
+
+function pathClear(fr, fc, tr, tc) {
+  const stepR = Math.sign(tr - fr);
+  const stepC = Math.sign(tc - fc);
+
+  let r = fr + stepR;
+  let c = fc + stepC;
+
+  while (r !== tr || c !== tc) {
+    if (board[r][c]) return false;
+    r += stepR;
+    c += stepC;
+  }
+
+  return true;
+}
+
+render();
+</script>
+</body>
+</html>
